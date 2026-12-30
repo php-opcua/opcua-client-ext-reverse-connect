@@ -49,12 +49,12 @@ describe('ReverseConnectClientFactory', function () {
         } catch (RuntimeException $e) {
             expect($e)->toBe($marker);
         } finally {
-            @fclose($a);
             @fclose($b);
             @fclose($server);
         }
 
         expect($captured)->toBeInstanceOf(ClientBuilder::class);
+        expect(is_resource($a))->toBeFalse('a failed build must close the socket');
     });
 
     it('wires a TcpTransport built from the session socket onto the builder', function () {
@@ -62,12 +62,15 @@ describe('ReverseConnectClientFactory', function () {
         $session = new ReverseConnectSession('urn:x', 'opc.tcp://server.example:4840', $a);
 
         $observedTransport = null;
+        $wasConnected = false;
 
         try {
             (new ReverseConnectClientFactory())->buildClient(
                 $session,
-                function (ClientBuilder $builder) use (&$observedTransport) {
+                function (ClientBuilder $builder) use (&$observedTransport, &$wasConnected) {
                     $observedTransport = $builder->getTransport();
+
+                    $wasConnected = $observedTransport->isConnected();
 
                     throw new RuntimeException('abort before connect');
                 },
@@ -75,13 +78,12 @@ describe('ReverseConnectClientFactory', function () {
         } catch (RuntimeException) {
             // expected
         } finally {
-            @fclose($a);
             @fclose($b);
             @fclose($server);
         }
 
         expect($observedTransport)->toBeInstanceOf(TcpTransport::class);
-        expect($observedTransport->isConnected())->toBeTrue();
+        expect($wasConnected)->toBeTrue();
     });
 
     it('works when $configure is null (uses the builder defaults)', function () {
@@ -112,12 +114,15 @@ describe('ReverseConnectClientFactory', function () {
         $session = new ReverseConnectSession('urn:x', 'opc.tcp://server.example:4840', $a);
 
         $observedTransport = null;
+        $wasConnected = false;
 
         try {
             (new ReverseConnectClientFactory())->buildClient(
                 $session,
-                function (ClientBuilder $builder) use (&$observedTransport) {
+                function (ClientBuilder $builder) use (&$observedTransport, &$wasConnected) {
                     $observedTransport = $builder->getTransport();
+
+                    $wasConnected = $observedTransport->isConnected();
 
                     throw new RuntimeException('abort before connect');
                 },
@@ -126,12 +131,11 @@ describe('ReverseConnectClientFactory', function () {
         } catch (RuntimeException) {
             // expected
         } finally {
-            @fclose($a);
             @fclose($b);
             @fclose($server);
         }
 
         expect($observedTransport)->toBeInstanceOf(TcpTransport::class);
-        expect($observedTransport->isConnected())->toBeTrue();
+        expect($wasConnected)->toBeTrue();
     });
 });

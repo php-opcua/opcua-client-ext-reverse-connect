@@ -3,7 +3,7 @@
 This repository contains `php-opcua/opcua-client-ext-reverse-connect`, a
 client-side listener for OPC UA Reverse Connect (Part 6 §7.1.2.3). It
 extends [`php-opcua/opcua-client`](https://github.com/php-opcua/opcua-client)
-v4.4.0+ — the version that introduced `TcpTransport::fromConnectedSocket()`.
+v4.7.0+; v4.4.0 is the version that introduced `TcpTransport::fromConnectedSocket()`.
 
 ## Project context
 
@@ -50,6 +50,8 @@ PhpOpcua\Client\Client
   whitelist rejects every message (fail-secure)
 - `src/ReverseConnectSession.php` — validated message + live socket
 - `src/ReverseConnectClientFactory.php` — bridge to `ClientBuilder`
+- `src/ReverseConnectTransport.php` — core transport that never dials: every
+  connection comes from the listener
 - `src/Event/` — three PSR-14 events (`ReverseHelloReceived`,
   `ReverseConnectAccepted`, `ReverseConnectRejected`)
 - `src/Exception/` — four exception classes rooted in
@@ -74,7 +76,7 @@ PhpOpcua\Client\Client
 
 ## Dependencies
 
-- `php-opcua/opcua-client` ^4.4 — the only hard dependency
+- `php-opcua/opcua-client` ^4.7 — the only hard dependency
 - `psr/log` ^3.0, `psr/event-dispatcher` ^1.0 — interface-only,
   inherited from the core
 - `ext-openssl` — already required by the core for the secure channel

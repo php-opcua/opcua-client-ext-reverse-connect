@@ -57,14 +57,16 @@ public function buildClient(
     ReverseConnectSession $session,
     ?Closure $configure = null,
     ?float $readTimeout = null,
+    ?ReverseConnectListener $listener = null,
+    float $acceptTimeout = 30.0,
 ): \PhpOpcua\Client\Client;
 ```
 
 What it does, in order:
 
-1. Calls `TcpTransport::fromConnectedSocket($session->socket, $readTimeout)`
-   to wrap the live socket without re-running
-   `stream_socket_client()`.
+1. Wraps the live socket in a transport: a `ReverseConnectTransport` when
+   `$listener` is given, otherwise
+   `TcpTransport::fromConnectedSocket($session->socket, $readTimeout)`.
 2. Creates a fresh `ClientBuilder` via `ClientBuilder::create()` and
    calls `setTransport(...)` on it with the transport from step 1.
 3. Invokes the optional `$configure` closure with the builder as its
@@ -72,13 +74,43 @@ What it does, in order:
    and mode, identity credentials, event dispatcher, logger, or to
    register extra modules.
 4. Calls `$builder->connect($session->endpointUrl)` and returns the
-   resulting `Client`.
+   resulting `Client`. If the closure or the connection fails, the
+   socket is closed and the exception is rethrown.
 
 Inside `Client::connect()` the core's
 `ManagesConnectionTrait::performConnect()` detects the
 already-connected transport via `transport->isConnected()` and skips
 the redundant `transport->connect($host, $port)` step. The HEL/ACK,
 OPN, and CreateSession exchanges run identically to a regular client.
+
+### `$listener`: pass it whenever you can
+
+A client needs more than one connection: discovery uses one, the session
+another, and every reconnection one more. Pass the listener that accepted
+the session, and all of them are opened by the server:
+
+```php
+$client = (new ReverseConnectClientFactory())->buildClient(
+    $session,
+    $configure,
+    listener: $listener,
+);
+```
+
+For each connection the client waits up to `$acceptTimeout` seconds for the
+next ReverseHello of the same `ServerUri`. Connections from other servers,
+malformed frames and connections already closed by the server are closed and
+ignored, so do not share one listener between clients of different servers.
+If the server does not connect in time, the client throws the core
+`ConnectionException`.
+
+How long this takes depends on how often the server dials: UA-.NETStandard
+retries about every 15 seconds. Keep the listener open for as long as you
+use the client.
+
+Without `$listener` those connections are dialled to the announced
+`EndpointUrl`. That fails when the server is behind NAT or a firewall, and it
+lets whoever sent the ReverseHello choose the address your host connects to.
 
 ### Configuring security and identity
 
@@ -95,6 +127,7 @@ $client = (new ReverseConnectClientFactory())->buildClient(
         ->setSecurityMode(SecurityMode::SignAndEncrypt)
         ->setClientCertificate('/certs/client.pem', '/certs/client.key', '/certs/ca.pem')
         ->setUserCredentials('operator', 'secret'),
+    listener: $listener,
 );
 ```
 
@@ -109,7 +142,7 @@ closure; configure everything else freely.
 
 ### `$readTimeout`
 
-Forwarded to `TcpTransport::fromConnectedSocket()`. When `null`, the
+Read timeout of the connections. When `null`, the
 transport uses `TcpTransport::DEFAULT_TIMEOUT` (defined as `5.0`
 seconds at the time of writing — read the constant in
 `PhpOpcua\Client\Transport\TcpTransport` for the authoritative
@@ -117,10 +150,6 @@ value).
 
 ### Reconnection
 
-A reverse-connected `Client` behaves like any other client returned
-by `ClientBuilder::connect()`. If the channel drops and you call
-`reconnect()`, the core attempts a regular outbound TCP connection
-to `$session->endpointUrl`. If the server is unreachable from the
-client side — which is often the whole reason you picked Reverse
-Connect — that reconnect will fail, and the application must trigger
-the server to dial back again.
+With `$listener`, `reconnect()` waits for the server's next ReverseHello.
+Without it, the core dials `$session->endpointUrl`, which fails when the
+server cannot be reached from the client side.

@@ -36,6 +36,9 @@ use Psr\Log\NullLogger;
  */
 final class ReverseConnectListener
 {
+    /** Longest time a single peer may take to send its frame. */
+    public const DEFAULT_FRAME_TIMEOUT = 5.0;
+
     /** @var resource|null */
     private $server = null;
 
@@ -48,6 +51,7 @@ final class ReverseConnectListener
         ?LoggerInterface $logger = null,
         private readonly ?EventDispatcherInterface $dispatcher = null,
         private readonly int $maxFrameSize = ReverseHelloParser::DEFAULT_MAX_FRAME_SIZE,
+        private readonly float $frameTimeout = self::DEFAULT_FRAME_TIMEOUT,
     ) {
         $this->logger = $logger ?? new NullLogger();
     }
@@ -126,7 +130,8 @@ final class ReverseConnectListener
      *
      * @param float $timeoutSeconds Total wall-clock budget for accepting an
      *                              inbound connection *and* reading the RHE
-     *                              frame.
+     *                              frame. The frame itself must also arrive
+     *                              within the `frameTimeout` of the listener.
      *
      * @throws ReverseConnectException If the listener is not started, or
      *                                 the kernel-level accept fails.
@@ -143,6 +148,8 @@ final class ReverseConnectListener
             throw new ReverseConnectException('Listener is not started; call listen() first.');
         }
 
+        $timeoutSeconds = max(0.0, $timeoutSeconds);
+        $deadline = microtime(true) + $timeoutSeconds;
         $read = [$this->server];
         $write = null;
         $except = null;
@@ -164,10 +171,8 @@ final class ReverseConnectListener
             throw new ReverseConnectException('stream_socket_accept() failed');
         }
 
-        stream_set_timeout($socket, max(1, $sec));
-
         try {
-            $message = $this->readFrame($socket);
+            $message = $this->readFrame($socket, min($deadline, microtime(true) + $this->frameTimeout));
         } catch (ReverseHelloParseException $e) {
             @fclose($socket);
             $this->logger->warning('ReverseHello parse failed', ['error' => $e->getMessage()]);
@@ -220,10 +225,14 @@ final class ReverseConnectListener
 
     /**
      * @param resource $socket
+     * @param float $deadline
+     * @return ReverseHelloMessage
+     *
+     * @throws ReverseHelloParseException
      */
-    private function readFrame($socket): ReverseHelloMessage
+    private function readFrame($socket, float $deadline): ReverseHelloMessage
     {
-        $header = $this->readExactly($socket, 8);
+        $header = $this->readExactly($socket, 8, $deadline);
         $messageSize = unpack('V', substr($header, 4, 4))[1];
 
         if ($messageSize < ReverseHelloParser::MIN_FRAME_SIZE) {
@@ -239,20 +248,31 @@ final class ReverseConnectListener
         }
 
         $remaining = $messageSize - 8;
-        $body = $remaining > 0 ? $this->readExactly($socket, $remaining) : '';
+        $body = $remaining > 0 ? $this->readExactly($socket, $remaining, $deadline) : '';
 
         return ReverseHelloParser::parse($header . $body, $this->maxFrameSize);
     }
 
     /**
      * @param resource $socket
+     * @param int $length
+     * @param float $deadline Applies to the whole read, however slowly the bytes arrive.
+     * @return string
+     *
+     * @throws ReverseHelloParseException
      */
-    private function readExactly($socket, int $length): string
+    private function readExactly($socket, int $length, float $deadline): string
     {
         $data = '';
         $remaining = $length;
 
         while ($remaining > 0) {
+            $microseconds = (int) (($deadline - microtime(true)) * 1_000_000);
+            if ($microseconds <= 0) {
+                throw new ReverseHelloParseException('Timeout while reading ReverseHello frame from peer');
+            }
+            stream_set_timeout($socket, intdiv($microseconds, 1_000_000), $microseconds % 1_000_000);
+
             $chunk = @fread($socket, $remaining);
             if ($chunk === false || $chunk === '') {
                 $meta = stream_get_meta_data($socket);

@@ -26,6 +26,7 @@ public function __construct(
     ?LoggerInterface $logger = null,
     ?EventDispatcherInterface $dispatcher = null,
     int $maxFrameSize = ReverseHelloParser::DEFAULT_MAX_FRAME_SIZE,
+    float $frameTimeout = 5.0,
 )
 ```
 
@@ -37,6 +38,7 @@ public function __construct(
 | `$logger`            | `?LoggerInterface`            | Optional PSR-3 logger. Defaults to `Psr\Log\NullLogger`.                                                                       |
 | `$dispatcher`        | `?EventDispatcherInterface`   | Optional PSR-14 dispatcher. When `null`, no events are emitted.                                                                |
 | `$maxFrameSize`      | `int`                         | Upper bound on the declared `MessageSize` of an RHE frame. Defaults to `ReverseHelloParser::DEFAULT_MAX_FRAME_SIZE` (`65535`). |
+| `$frameTimeout`      | `float`                       | Seconds a connected peer has to send its whole ReverseHello. Defaults to `5.0`. A silent or slow peer cannot hold the listener longer. |
 
 ## Methods
 
@@ -63,14 +65,15 @@ kernel-assigned value when the constructor was called with `0`. Raises
 
 Block until a server connects and a full RHE frame arrives, validate
 it, and return a [`ReverseConnectSession`](./factory.md#reverseconnectsession).
-The budget covers both the inbound TCP connection and the frame read.
+The budget covers both the inbound TCP connection and the frame read,
+however slowly the peer sends.
 
 Sequence of side effects on success:
 
 1. `stream_select()` returns ready.
 2. `stream_socket_accept()` produces a socket.
-3. `stream_set_timeout()` is applied to the accepted socket with the
-   integer part of `$timeoutSeconds`, clamped to a minimum of `1`.
+3. The frame is read until the earlier of `$frameTimeout` and the end of
+   the budget.
 4. The RHE frame is decoded via
    [`ReverseHelloParser::parse()`](./validator.md#reversehelloparser).
 5. `ReverseHelloReceived` is dispatched (if a dispatcher was

@@ -116,7 +116,7 @@ describe('ReverseConnectListener', function () {
         $listener->listen();
 
         try {
-            expect(fn () => $listener->accept(0.2))
+            expect(fn () => $listener->accept(0.05))
                 ->toThrow(ReverseConnectTimeoutException::class, 'No inbound reverse-connect connection');
         } finally {
             $listener->close();
@@ -260,7 +260,26 @@ describe('ReverseConnectListener', function () {
         $client = rcDial($listener, $partial);
 
         try {
-            expect(fn () => $listener->accept(1.0))
+            expect(fn () => $listener->accept(0.05))
+                ->toThrow(ReverseHelloParseException::class, 'Timeout while reading ReverseHello frame');
+        } finally {
+            fclose($client);
+            $listener->close();
+        }
+    });
+
+    it('bounds the whole frame read, even when the peer keeps sending bytes slowly', function () {
+        $listener = new ReverseConnectListener(
+            '127.0.0.1',
+            0,
+            new ReverseHelloValidator(['urn:x']),
+            frameTimeout: 0.0,
+        );
+        $listener->listen();
+        $client = rcDial($listener, rcListenerFrame('urn:x', 'opc.tcp://h:1'));
+
+        try {
+            expect(fn () => $listener->accept(5.0))
                 ->toThrow(ReverseHelloParseException::class, 'Timeout while reading ReverseHello frame');
         } finally {
             fclose($client);

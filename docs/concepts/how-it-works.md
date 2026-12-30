@@ -83,11 +83,12 @@ before any further bytes are interpreted.
 4. **`ReverseConnectSession`** — returned on success. Owns the live
    socket; the consumer is responsible for closing it (or for letting
    the resulting transport close it).
-5. **`ReverseConnectClientFactory::buildClient($session, $configure)`**
-   — wrap the socket into a `TcpTransport::fromConnectedSocket()`,
+5. **`ReverseConnectClientFactory::buildClient($session, $configure, listener: $listener)`**
+   — wrap the socket and the listener into a `ReverseConnectTransport`,
    apply caller configuration to a fresh `ClientBuilder`, then call
    `connect($session->endpointUrl)`.
-6. **Use the `Client`** as you would after a normal connect.
+6. **Use the `Client`** as you would after a normal connect. Each further
+   connection, such as a reconnection, is again opened by the server.
 7. **`close()`** — release the listener socket when the loop ends.
    Subsequent `accept()` calls on a closed listener raise
    [`ReverseConnectException`](../reference/exceptions.md#reverseconnectexception).

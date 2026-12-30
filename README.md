@@ -82,6 +82,7 @@ $client = (new ReverseConnectClientFactory())->buildClient(
     static fn (ClientBuilder $b) => $b
         ->setSecurityPolicy(SecurityPolicy::None)
         ->setSecurityMode(SecurityMode::None),
+    listener: $listener,
 );
 
 $value = $client->read('ns=2;s=Demo.Counter');
@@ -90,6 +91,8 @@ echo $value->getValue() . PHP_EOL;
 $client->disconnect();
 $listener->close();
 ```
+
+`listener:` makes the server open every connection the client needs, reconnections included. The first connect lasts until the server dials again (about 15 seconds with UA-.NETStandard).
 
 That's it. Bind, accept, build, use, disconnect — five calls and you are reading values through a socket the server opened.
 
@@ -207,7 +210,7 @@ $listener->close();
 - **PSR everywhere** — PSR-3 logger and PSR-14 dispatcher both optional. No global state. No service locator.
 - **Cross-platform** — pure PHP streams API; no Unix domain sockets, no FFI, no native extensions. Tested on Linux, macOS, and Windows.
 - **Reuses the full core** — same `Client`, same security stack, same modules, same DTOs as `opcua-client`. The transport seam is `TcpTransport::fromConnectedSocket()`; the rest of the pipeline is untouched.
-- **Thoroughly tested** — 44 unit tests + 4 end-to-end integration tests against UA-.NETStandard via [`uanetstandard-test-suite`](https://github.com/php-opcua/uanetstandard-test-suite) v1.4.0+.
+- **Thoroughly tested** — unit tests and end-to-end tests against UA-.NETStandard via [`uanetstandard-test-suite`](https://github.com/php-opcua/uanetstandard-test-suite) v1.4.0+.
 
 ## Documentation
 
@@ -225,7 +228,7 @@ The published version of the documentation lives at <https://www.php-opcua.com/d
 
 ```bash
 ./vendor/bin/pest                                          # everything
-./vendor/bin/pest tests/Unit/                              # unit only (44 tests, no external deps)
+./vendor/bin/pest tests/Unit/                              # unit only (no external deps)
 ./vendor/bin/pest tests/Integration/ --group=integration   # E2E (requires uanetstandard-test-suite v1.4.0+)
 ```
 

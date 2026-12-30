@@ -42,6 +42,8 @@ const RC_ENDPOINT = 'opc.tcp://localhost:4840/UA/TestServer';
 
 const RC_EXPECTED_SERVER_URI = 'urn:opcua:testserver:nodes';
 
+const RC_HOST_NAMES = ['host.docker.internal', 'host.docker.internal.'];
+
 /**
  * Connect to the trigger server, retrying through the server's boot window.
  *
@@ -158,40 +160,6 @@ function rcCallStop(Client $trigger, string $host, int $port): void
 
 describe('Reverse Connect end-to-end against UA-.NETStandard', function () {
 
-    it('accepts a ReverseHello from the server and reports the announced ServerUri', function () {
-        $dispatcher = new InMemoryEventDispatcher();
-        $validator = new ReverseHelloValidator([RC_EXPECTED_SERVER_URI]);
-        $listener = new ReverseConnectListener('0.0.0.0', 0, $validator, dispatcher: $dispatcher);
-        $listener->listen();
-        [, $port] = explode(':', $listener->getBindAddress());
-        $port = (int) $port;
-
-        $trigger = null;
-        $session = null;
-        try {
-            $trigger = rcConnectTriggerClient();
-            rcCallStart($trigger, 'host.docker.internal', $port);
-
-            $session = $listener->accept(timeoutSeconds: 20.0);
-
-            expect($session->serverUri)->toBe(RC_EXPECTED_SERVER_URI);
-            expect($session->endpointUrl)->toStartWith('opc.tcp://');
-            expect(is_resource($session->socket))->toBeTrue();
-
-            expect($dispatcher->hasEvent(ReverseHelloReceived::class))->toBeTrue();
-            expect($dispatcher->hasEvent(ReverseConnectAccepted::class))->toBeTrue();
-        } finally {
-            if ($session !== null) {
-                @fclose($session->socket);
-            }
-            if ($trigger !== null) {
-                rcCallStop($trigger, 'host.docker.internal', $port);
-                $trigger->disconnect();
-            }
-            $listener->close();
-        }
-    })->group('integration');
-
     it('rejects an RHE whose ServerUri is not in the whitelist', function () {
         $dispatcher = new InMemoryEventDispatcher();
         $validator = new ReverseHelloValidator(['urn:not:the:server']);
@@ -230,7 +198,7 @@ describe('Reverse Connect end-to-end against UA-.NETStandard', function () {
         $listener->listen();
 
         try {
-            expect(fn () => $listener->accept(timeoutSeconds: 0.4))
+            expect(fn () => $listener->accept(timeoutSeconds: 0.05))
                 ->toThrow(ReverseConnectTimeoutException::class);
         } finally {
             $listener->close();
@@ -251,7 +219,8 @@ describe('Reverse Connect end-to-end against UA-.NETStandard', function () {
         // Bind 0.0.0.0 (not loopback): in CI the server dials the listener via
         // host.docker.internal, which maps to the Docker bridge gateway IP — a
         // 127.0.0.1-bound listener is unreachable from inside the container.
-        $listener = new ReverseConnectListener('0.0.0.0', 0, $validator);
+        $dispatcher = new InMemoryEventDispatcher();
+        $listener = new ReverseConnectListener('0.0.0.0', 0, $validator, dispatcher: $dispatcher);
         $listener->listen();
         [, $port] = explode(':', $listener->getBindAddress());
         $port = (int) $port;
@@ -260,26 +229,32 @@ describe('Reverse Connect end-to-end against UA-.NETStandard', function () {
         $rcClient = null;
         try {
             $trigger = rcConnectTriggerClient();
-            rcCallStart($trigger, 'host.docker.internal', $port);
+            // Discovery and session need one connection each. The server dials a
+            // target again only every 15s, so register two names of this host. Where
+            // the second one does not resolve, the test only takes 15s longer.
+            foreach (RC_HOST_NAMES as $host) {
+                rcCallStart($trigger, $host, $port);
+            }
 
             $session = $listener->accept(timeoutSeconds: 20.0);
+            expect($session->serverUri)->toBe(RC_EXPECTED_SERVER_URI);
+            expect($session->endpointUrl)->toStartWith('opc.tcp://');
+            expect($dispatcher->hasEvent(ReverseHelloReceived::class))->toBeTrue();
+            expect($dispatcher->hasEvent(ReverseConnectAccepted::class))->toBeTrue();
 
-            $rcClient = (new ReverseConnectClientFactory())->buildClient(
-                $session,
-                static function (ClientBuilder $b) {
-                    $b->setSecurityPolicy(SecurityPolicy::None)
-                        ->setSecurityMode(SecurityMode::None);
-                },
-            );
+            $rcClient = (new ReverseConnectClientFactory())->buildClient($session, listener: $listener);
 
             expect($rcClient)->toBeInstanceOf(Client::class);
             expect($rcClient->isConnected())->toBeTrue();
+            expect($rcClient->read('i=2259')->getValue())->toBe(0);
         } finally {
             if ($rcClient !== null) {
                 $rcClient->disconnect();
             }
             if ($trigger !== null) {
-                rcCallStop($trigger, 'host.docker.internal', $port);
+                foreach (RC_HOST_NAMES as $host) {
+                    rcCallStop($trigger, $host, $port);
+                }
                 $trigger->disconnect();
             }
             $listener->close();

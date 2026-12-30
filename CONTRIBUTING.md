@@ -14,7 +14,7 @@ We're happy to help.
 `php-opcua/opcua-client-ext-reverse-connect` is the client-side listener
 for OPC UA Reverse Connect (Part 6 §7.1.2.3). It extends
 [`php-opcua/opcua-client`](https://github.com/php-opcua/opcua-client)
-v4.4.0+ — the version that introduced
+v4.7.0+; v4.4.0 is the version that introduced
 `TcpTransport::fromConnectedSocket()`. The package is intentionally small:
 six runtime classes (listener, parser, message DTO, validator, session,
 client factory), three PSR-14 events, and four exceptions.
@@ -37,27 +37,17 @@ Two consequences for contributors:
 
 - PHP >= 8.2
 - Composer
-- A local checkout of [`php-opcua/opcua-client`](https://github.com/php-opcua/opcua-client)
-  as a **sibling directory** of this repository — `composer.json`
-  declares a `path` repository pointing at `../opcua-client` so changes
-  to the core can be tested without publishing
 - Docker (for the integration suite — the OPC UA test server runs in a
   container)
 
 ### Installation
 
 ```bash
-# In the parent directory:
-git clone https://github.com/php-opcua/opcua-client.git
 git clone https://github.com/php-opcua/opcua-client-ext-reverse-connect.git
 
 cd opcua-client-ext-reverse-connect
 composer install
 ```
-
-The path repository keeps `php-opcua/opcua-client` symlinked, so a
-`git pull` on the core picks up immediately without re-running
-`composer update`.
 
 ### Test Server
 

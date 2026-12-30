@@ -85,6 +85,7 @@ $client = (new ReverseConnectClientFactory())->buildClient(
     static fn (ClientBuilder $b) => $b
         ->setSecurityPolicy(SecurityPolicy::None)
         ->setSecurityMode(SecurityMode::None),
+    listener: $listener,
 );
 
 // Use the client exactly like a regularly connected one:
@@ -102,11 +103,10 @@ whitelisted it throws `ReverseConnectRejectedException` and closes the
 socket before returning control.
 
 `buildClient()` returns a fully connected `PhpOpcua\Client\Client`. The
-factory wraps the session's socket into a
-`TcpTransport::fromConnectedSocket()` and runs the standard
-`ClientBuilder::connect()` pipeline; the core's
-`ManagesConnectionTrait::performConnect()` skips the redundant TCP
-connect step when it sees the transport is already connected.
+factory uses the session's socket and, with `listener:`, waits for the
+server to open the other connections the client needs. The first connect
+therefore lasts until the server dials again: about 15 seconds with
+UA-.NETStandard. See [the factory](../api/factory.md#listener-pass-it-whenever-you-can).
 
 ## Full runnable example
 

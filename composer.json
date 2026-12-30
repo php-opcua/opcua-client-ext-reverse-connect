@@ -39,7 +39,7 @@
   },
   "require": {
     "php": "^8.2",
-    "php-opcua/opcua-client": "^4.4",
+    "php-opcua/opcua-client": "^4.7",
     "psr/log": "^3.0",
     "psr/event-dispatcher": "^1.0"
   },

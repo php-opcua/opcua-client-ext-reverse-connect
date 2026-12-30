@@ -87,9 +87,12 @@ When deploying the listener:
 - **Provide proper CA-signed certificates** for both client and server
   identity. Do not rely on auto-generated self-signed material outside
   controlled test environments.
-- **Set a sensible `accept(timeoutSeconds: …)`.** A long timeout keeps
-  the listener pinned on a half-open inbound connection — short timeouts
-  in a loop are safer.
+- **Pass `listener:` to `buildClient()`.** Without it, discovery and
+  reconnection dial the `EndpointUrl` announced by the peer. A
+  `ReverseHello` is not authenticated, so anyone who knows a trusted
+  `ServerUri` could make your host connect to an address of their choice.
+- **Keep `frameTimeout` short** (default 5 seconds). It is the longest time
+  a connected peer can hold the listener without sending its ReverseHello.
 - **Log the rejected frames.** Attach a PSR-14 dispatcher and watch
   `ReverseConnectRejected` events; unexpected rejections often indicate
   a misconfigured server, a stale whitelist entry, or a probe from

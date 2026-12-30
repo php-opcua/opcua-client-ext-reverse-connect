@@ -1,5 +1,34 @@
 # Changelog
 
+## [v4.7.0] - 2026-12-30
+
+Aligned with `php-opcua/opcua-client` v4.7.0. Requires `^4.7`.
+
+### Upgrade notes
+
+- Pass the listener to the factory: `buildClient($session, $configure, listener: $listener)`. Without it nothing changes, and the problems below remain.
+- With the listener, the first connect lasts until the server dials again: about 15 seconds with UA-.NETStandard.
+
+### Security
+
+- Discovery and reconnection dialled the `EndpointUrl` announced in the ReverseHello, which is not authenticated: a peer that knew a trusted `ServerUri` could make the host connect to any address. With `listener:` nothing is dialled.
+- `ReverseConnectListener::accept()`: a peer that sent its bytes slowly could hold the listener well beyond the timeout. The budget now covers the whole call, and the new constructor argument `$frameTimeout` (5 seconds) limits the time of a single peer.
+
+### Added
+
+- `ReverseConnectTransport`: transport for the core client that receives every connection from the listener. The factory uses it when `$listener` is given.
+- `ReverseConnectClientFactory::buildClient()`: `$listener` and `$acceptTimeout` (30 seconds for each connection).
+
+### Fixed
+
+- Clients of servers behind NAT or a firewall could not connect or reconnect, because discovery and reconnection were outbound.
+- The factory left the socket open when the configuration or the connection failed.
+
+### Tests and CI
+
+- The factory test against UA-.NETStandard uses only connections opened by the server.
+- PHP 8.6 added to the matrix, test suite v1.5.5, core installed from Packagist.
+
 ## [v4.4.0] - 2026-06-05
 
 - Requires `php-opcua/opcua-client` ^4.4 (uses `TcpTransport::fromConnectedSocket()` and the matching `ManagesConnectionTrait::performConnect()` skip — both added in core v4.4.0)

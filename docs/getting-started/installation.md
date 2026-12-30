@@ -1,6 +1,6 @@
 ---
 eyebrow: 'Docs · Getting started'
-lede:    'Install the package with Composer and verify it talks to the OPC UA test suite. Reverse Connect requires opcua-client v4.4.0 or newer.'
+lede:    'Install the package with Composer and verify it talks to the OPC UA test suite. Reverse Connect requires opcua-client v4.7.0 or newer.'
 
 see_also:
   - { href: './quick-start.md',                meta: '4 min' }
@@ -15,14 +15,14 @@ next: { label: 'Quick start', href: './quick-start.md' }
 `php-opcua/opcua-client-ext-reverse-connect` is distributed through
 Packagist. Its only required dependency is
 [`php-opcua/opcua-client`](https://github.com/php-opcua/opcua-client)
-v4.4.0 or newer — the version that introduced
+v4.7.0 or newer. v4.4.0 introduced
 `TcpTransport::fromConnectedSocket()` and the matching
 `ManagesConnectionTrait` adjustment the listener relies on.
 
 ## Requirements
 
 - **PHP** ≥ 8.2
-- **`php-opcua/opcua-client`** ≥ 4.4
+- **`php-opcua/opcua-client`** ≥ 4.7
 - **`psr/log`** ^3.0 and **`psr/event-dispatcher`** ^1.0 — both already
   declared as transitive dependencies of `opcua-client`
 
